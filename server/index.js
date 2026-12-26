@@ -1,18 +1,72 @@
 require("dotenv").config();
+const crypto = require("crypto");
 const express = require("express");
 const cors = require("cors");
 const { google } = require("googleapis");
 const { createClient } = require("@supabase/supabase-js");
 
-const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
+const FRONTEND_URL = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/$/, "");
 const PORT = process.env.PORT || 5000;
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "ommodha0@gmail.com").toLowerCase();
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseKey =
   process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
 const supabase =
   supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
+
+const app = express();
+app.use(
+  cors({
+    origin: [FRONTEND_URL, "http://localhost:5173"],
+    credentials: true,
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })
+);
+app.use(express.json());
+
+// Per-user session store (isolated by cryptographically random session ID)
+const sessions = new Map();
+
+function createOAuthClient() {
+  return new google.auth.OAuth2(
+    process.env.GOOGLE_CLIENT_ID,
+    process.env.GOOGLE_CLIENT_SECRET,
+    process.env.GOOGLE_REDIRECT_URI
+  );
+}
+
+function getSessionFromRequest(req) {
+  const authHeader = req.headers.authorization || "";
+  if (!authHeader.startsWith("Bearer ")) return null;
+  const sessionId = authHeader.slice(7).trim();
+  if (!sessionId) return null;
+
+  const session = sessions.get(sessionId);
+  if (!session) return null;
+  if (Date.now() - session.createdAt > SESSION_TTL_MS) {
+    sessions.delete(sessionId);
+    return null;
+  }
+  return { sessionId, ...session };
+}
+
+function getDriveClient(tokens) {
+  const client = createOAuthClient();
+  client.setCredentials(tokens);
+  return google.drive({ version: "v3", auth: client });
+}
+
+// Periodically clear expired sessions
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, session] of sessions.entries()) {
+    if (now - session.createdAt > SESSION_TTL_MS) {
+      sessions.delete(id);
+    }
+  }
+}, 60 * 60 * 1000).unref();
 
 async function recordUserLogin(profile) {
   if (!supabase || !profile?.email) return;
@@ -57,42 +111,49 @@ async function recordUserLogin(profile) {
   }
 }
 
-const app = express();
-app.use(cors({ origin: FRONTEND_URL, credentials: true }));
-app.use(express.json());
-
 app.get("/", (req, res) => {
   res.json({ status: "ok", service: "Pixora API" });
 });
 
-const oauth2Client = new google.auth.OAuth2(
-  process.env.GOOGLE_CLIENT_ID,
-  process.env.GOOGLE_CLIENT_SECRET,
-  process.env.GOOGLE_REDIRECT_URI
-);
-
-let savedTokens = null;
-let savedUser = null;
-
 app.get("/auth/google", (req, res) => {
+  const oauth2Client = createOAuthClient();
   const url = oauth2Client.generateAuthUrl({
     access_type: "offline",
     prompt: "consent",
-    scope: ["openid", "email", "profile", "https://www.googleapis.com/auth/drive.readonly"],
+    scope: [
+      "openid",
+      "email",
+      "profile",
+      "https://www.googleapis.com/auth/drive.readonly",
+    ],
   });
   res.redirect(url);
 });
 
 app.get("/auth/google/callback", async (req, res) => {
   try {
+    if (!req.query.code) {
+      return res.redirect(`${FRONTEND_URL}/login?error=missing_code`);
+    }
+    const oauth2Client = createOAuthClient();
     const { tokens } = await oauth2Client.getToken(req.query.code);
-    savedTokens = tokens;
     oauth2Client.setCredentials(tokens);
+
     const oauth2 = google.oauth2({ version: "v2", auth: oauth2Client });
     const me = await oauth2.userinfo.get();
-    savedUser = me.data;
-    await recordUserLogin(savedUser);
-    res.redirect(`${FRONTEND_URL}/?login=success`);
+    const user = me.data;
+
+    const sessionId = crypto.randomBytes(32).toString("hex");
+    sessions.set(sessionId, {
+      tokens,
+      user,
+      createdAt: Date.now(),
+    });
+
+    await recordUserLogin(user);
+
+    // Pass session ID in URL hash fragment so it is never sent to server logs or Referer headers
+    res.redirect(`${FRONTEND_URL}/?login=success#session=${sessionId}`);
   } catch (err) {
     console.log(err);
     res.status(500).send("Authentication failed. Please try signing in again.");
@@ -100,21 +161,31 @@ app.get("/auth/google/callback", async (req, res) => {
 });
 
 app.get("/api/me", (req, res) => {
-  if (!savedUser) return res.json(null);
+  const session = getSessionFromRequest(req);
+  if (!session) return res.json(null);
   res.json({
-    ...savedUser,
-    isAdmin: (savedUser.email || "").toLowerCase() === ADMIN_EMAIL,
+    ...session.user,
+    isAdmin: (session.user.email || "").toLowerCase() === ADMIN_EMAIL,
   });
 });
 
+app.post("/auth/logout", (req, res) => {
+  const session = getSessionFromRequest(req);
+  if (session) {
+    sessions.delete(session.sessionId);
+  }
+  res.json({ ok: true });
+});
+
 app.get("/api/admin/users", async (req, res) => {
-  if (!savedUser) {
+  const session = getSessionFromRequest(req);
+  if (!session) {
     return res.status(401).json({
       error: "AUTH_REQUIRED",
       message: "Please sign in as an administrator.",
     });
   }
-  if ((savedUser.email || "").toLowerCase() !== ADMIN_EMAIL) {
+  if ((session.user.email || "").toLowerCase() !== ADMIN_EMAIL) {
     return res.status(403).json({
       error: "FORBIDDEN",
       message: "You do not have permission to view user analytics.",
@@ -151,22 +222,16 @@ app.get("/api/admin/users", async (req, res) => {
   }
 });
 
-app.post("/auth/logout", (req, res) => {
-  savedTokens = null;
-  savedUser = null;
-  res.json({ ok: true });
-});
-
 app.get("/api/folders", async (req, res) => {
-  if (!savedTokens) {
+  const session = getSessionFromRequest(req);
+  if (!session) {
     return res.status(401).json({
       error: "AUTH_REQUIRED",
       message: "Please sign in to access your folders.",
     });
   }
   try {
-    oauth2Client.setCredentials(savedTokens);
-    const drive = google.drive({ version: "v3", auth: oauth2Client });
+    const drive = getDriveClient(session.tokens);
     const result = await drive.files.list({
       q: "mimeType = 'application/vnd.google-apps.folder' and trashed = false",
       fields: "files(id,name)",
@@ -181,7 +246,8 @@ app.get("/api/folders", async (req, res) => {
 });
 
 app.get("/api/photos", async (req, res) => {
-  if (!savedTokens) {
+  const session = getSessionFromRequest(req);
+  if (!session) {
     return res.status(401).json({
       error: "AUTH_REQUIRED",
       message: "Please sign in to access your photos.",
@@ -196,8 +262,7 @@ app.get("/api/photos", async (req, res) => {
       }
       query = `'${folderId}' in parents and mimeType contains 'image/' and trashed = false`;
     }
-    oauth2Client.setCredentials(savedTokens);
-    const drive = google.drive({ version: "v3", auth: oauth2Client });
+    const drive = getDriveClient(session.tokens);
     const result = await drive.files.list({
       q: query,
       fields: "files(id,name,thumbnailLink,webViewLink)",
@@ -211,15 +276,15 @@ app.get("/api/photos", async (req, res) => {
 });
 
 app.get("/api/photos/:id/download", async (req, res) => {
-  if (!savedTokens) {
+  const session = getSessionFromRequest(req);
+  if (!session) {
     return res.status(401).json({
       error: "AUTH_REQUIRED",
       message: "Please sign in to download photos.",
     });
   }
   try {
-    oauth2Client.setCredentials(savedTokens);
-    const drive = google.drive({ version: "v3", auth: oauth2Client });
+    const drive = getDriveClient(session.tokens);
     const meta = await drive.files.get({
       fileId: req.params.id,
       fields: "name,mimeType",
@@ -240,7 +305,9 @@ app.get("/api/photos/:id/download", async (req, res) => {
     fileRes.data.pipe(res);
   } catch (err) {
     console.log(err);
-    res.status(500).json({ error: "Unable to download this photo. Please try again." });
+    res.status(500).json({
+      error: "Unable to download this photo. Please try again.",
+    });
   }
 });
 

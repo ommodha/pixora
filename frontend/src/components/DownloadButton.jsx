@@ -1,9 +1,12 @@
 import { useState } from "react";
-import { getPhotoDownloadUrl } from "../services/api.js";
+import { downloadDrivePhoto } from "../services/api.js";
 
 function isDrivePhoto(photo) {
   if (!photo?.id) return false;
-  return !String(photo.id).startsWith("sample-") && !String(photo.id).startsWith("gallery-");
+  return (
+    !String(photo.id).startsWith("sample-") &&
+    !String(photo.id).startsWith("gallery-")
+  );
 }
 
 export default function DownloadButton({ photo, compact = false }) {
@@ -17,20 +20,14 @@ export default function DownloadButton({ photo, compact = false }) {
 
   const handleDownload = async (e) => {
     e.stopPropagation();
-
-    if (isDrive) {
-      const link = document.createElement("a");
-      link.href = getPhotoDownloadUrl(photo.id);
-      link.download = photo.name || "pixora-photo.jpg";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      return;
-    }
-
-    if (!fallbackHref) return;
     setDownloading(true);
     try {
+      if (isDrive) {
+        await downloadDrivePhoto(photo.id, photo.name || "pixora-photo.jpg");
+        return;
+      }
+
+      if (!fallbackHref) return;
       const res = await fetch(fallbackHref);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
@@ -43,7 +40,9 @@ export default function DownloadButton({ photo, compact = false }) {
       link.remove();
       setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
     } catch {
-      window.open(fallbackHref, "_blank", "noreferrer");
+      if (fallbackHref) {
+        window.open(fallbackHref, "_blank", "noreferrer");
+      }
     } finally {
       setDownloading(false);
     }

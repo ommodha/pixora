@@ -7,8 +7,15 @@ import Dashboard from "./pages/Dashboard.jsx";
 import Home from "./pages/Home.jsx";
 import Login from "./pages/Login.jsx";
 import NotFound from "./pages/NotFound.jsx";
+import PrivacyPolicy from "./pages/PrivacyPolicy.jsx";
 import PublicGallery from "./pages/PublicGallery.jsx";
-import { fetchMe, logout } from "./services/api.js";
+import TermsOfService from "./pages/TermsOfService.jsx";
+import { captureSessionFromHash, fetchMe, logout } from "./services/api.js";
+
+// Capture OAuth session token immediately from URL hash before initial render
+captureSessionFromHash();
+
+const CURRENT_YEAR = new Date().getFullYear();
 
 function App() {
   const [path, setPath] = useState(window.location.pathname);
@@ -28,7 +35,7 @@ function App() {
     let active = true;
     fetchMe()
       .then((data) => {
-        if (active && data) setUser(data);
+        if (active) setUser(data || null);
       })
       .catch(() => {
         // Ignore if backend is temporarily unreachable
@@ -43,6 +50,7 @@ function App() {
       window.history.pushState({}, "", nextPath);
     }
     setPath(nextPath);
+    window.scrollTo(0, 0);
   };
 
   const handleLogoutClick = () => {
@@ -68,6 +76,10 @@ function App() {
     content = <Dashboard />;
   } else if (path === "/admin") {
     content = <Admin />;
+  } else if (path === "/privacy") {
+    content = <PrivacyPolicy />;
+  } else if (path === "/terms") {
+    content = <TermsOfService />;
   } else if (path.startsWith("/gallery/")) {
     const slug = path.replace("/gallery/", "") || "demo";
     content = <PublicGallery slug={slug} />;
@@ -84,7 +96,26 @@ function App() {
         user={user}
         onLogout={handleLogoutClick}
       />
-      {content}
+      <main className="page-main">{content}</main>
+      <footer className="footer">
+        <p>© {CURRENT_YEAR} Pixora</p>
+        <div className="footer-links">
+          <button
+            type="button"
+            className="footer-link"
+            onClick={() => navigate("/privacy")}
+          >
+            Privacy Policy
+          </button>
+          <button
+            type="button"
+            className="footer-link"
+            onClick={() => navigate("/terms")}
+          >
+            Terms of Service
+          </button>
+        </div>
+      </footer>
       <LogoutModal
         open={showLogoutModal}
         user={user}
