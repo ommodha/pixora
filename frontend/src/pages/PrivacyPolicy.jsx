@@ -38,7 +38,7 @@ export default function PrivacyPolicy() {
 
         <h3>5. Revoking Access</h3>
         <p>
-          You may sign out anytime inside Pixora, and you can revoke Pixora&apos;s
+          You may log out anytime inside Pixora, and you can revoke Pixora&apos;s
           access to your Google account at any time from your Google Account
           Permissions page (
           <a

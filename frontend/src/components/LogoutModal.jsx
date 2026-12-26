@@ -25,13 +25,13 @@ export default function LogoutModal({ open, user, loading, onCancel, onConfirm }
         onClick={(e) => e.stopPropagation()}
       >
         <p className="small-text" style={{ marginBottom: 10 }}>
-          CONFIRM SIGN OUT
+          CONFIRM LOG OUT
         </p>
         <h2 id="logout-modal-title" className="confirm-title">
-          Sign out of Pixora?
+          Log out of Pixora?
         </h2>
         <p className="sub-text confirm-text">
-          You will need to sign in again with your Google account to view and
+          You will need to log in again with your Google account to view and
           download your cloud photos.
         </p>
 
@@ -64,7 +64,7 @@ export default function LogoutModal({ open, user, loading, onCancel, onConfirm }
             onClick={onConfirm}
             disabled={loading}
           >
-            {loading ? "Signing out..." : "Sign Out"}
+            {loading ? "Logging out..." : "Log Out"}
           </button>
         </div>
       </div>
