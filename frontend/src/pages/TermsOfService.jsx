@@ -35,11 +35,8 @@ export default function TermsOfService() {
 
         <h3>5. Contact</h3>
         <p>
-          For questions regarding these Terms, contact{" "}
-          <a href="mailto:ommodha0@gmail.com" className="legal-link">
-            ommodha0@gmail.com
-          </a>
-          .
+          For questions regarding these Terms, please contact the Pixora support
+          team through the application.
         </p>
       </div>
     </div>

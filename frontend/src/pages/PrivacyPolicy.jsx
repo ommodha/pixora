@@ -54,11 +54,8 @@ export default function PrivacyPolicy() {
 
         <h3>6. Contact</h3>
         <p>
-          If you have any questions about this Privacy Policy, contact us at{" "}
-          <a href="mailto:ommodha0@gmail.com" className="legal-link">
-            ommodha0@gmail.com
-          </a>
-          .
+          If you have any questions about this Privacy Policy, please contact
+          the Pixora support team through the application.
         </p>
       </div>
     </div>
