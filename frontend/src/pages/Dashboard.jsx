@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import FolderPicker from "../components/FolderPicker.jsx";
 import PhotoGrid from "../components/PhotoGrid.jsx";
 import PhotoModal from "../components/PhotoModal.jsx";
-import { fetchPhotos, getGoogleLoginUrl } from "../services/api.js";
+import { fetchFolders, fetchPhotos, getGoogleLoginUrl } from "../services/api.js";
 
 export default function Dashboard() {
   const [photos, setPhotos] = useState([]);
-  const [selectedFolder, setSelectedFolder] = useState("All Photos");
+  const [folders, setFolders] = useState([]);
+  const [selectedFolder, setSelectedFolder] = useState("all");
   const [selectedPhoto, setSelectedPhoto] = useState(null);
   const [loading, setLoading] = useState(true);
   const [authRequired, setAuthRequired] = useState(false);
@@ -20,9 +21,32 @@ export default function Dashboard() {
     setReloadKey((k) => k + 1);
   };
 
+  const handleFolderChange = (folderId) => {
+    setSelectedFolder(folderId);
+    setLoading(true);
+    setError("");
+  };
+
   useEffect(() => {
     let active = true;
-    fetchPhotos()
+    fetchFolders()
+      .then((data) => {
+        if (!active) return;
+        if (Array.isArray(data)) {
+          setFolders(data);
+        }
+      })
+      .catch(() => {
+        // Folder list is optional; photo error handling will report connectivity issues.
+      });
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
+
+  useEffect(() => {
+    let active = true;
+    fetchPhotos(selectedFolder)
       .then((data) => {
         if (!active) return;
         if (data?.authRequired) {
@@ -45,7 +69,7 @@ export default function Dashboard() {
     return () => {
       active = false;
     };
-  }, [reloadKey]);
+  }, [selectedFolder, reloadKey]);
 
   return (
     <div className="section-container">
@@ -58,9 +82,9 @@ export default function Dashboard() {
         </div>
         {!authRequired && !error && (
           <FolderPicker
-            folders={["All Photos"]}
+            folders={folders}
             selectedFolder={selectedFolder}
-            onChange={setSelectedFolder}
+            onChange={handleFolderChange}
           />
         )}
       </div>

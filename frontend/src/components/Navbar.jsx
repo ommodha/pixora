@@ -1,4 +1,4 @@
-export default function Navbar({ currentPath, onNavigate }) {
+export default function Navbar({ currentPath, onNavigate, user, onLogout }) {
   return (
     <nav className="navbar">
       <div className="brand" onClick={() => onNavigate("/")}>
@@ -25,9 +25,35 @@ export default function Navbar({ currentPath, onNavigate }) {
         >
           Gallery
         </button>
-        <button className="login-btn" onClick={() => onNavigate("/login")}>
-          Login
-        </button>
+        {user?.isAdmin && (
+          <button
+            className={`nav-link ${currentPath === "/admin" ? "active" : ""}`}
+            onClick={() => onNavigate("/admin")}
+          >
+            Admin
+          </button>
+        )}
+
+        {user ? (
+          <div className="user-chip">
+            {user.picture && (
+              <img
+                src={user.picture}
+                alt={user.name || "User"}
+                className="user-avatar"
+                referrerPolicy="no-referrer"
+              />
+            )}
+            <span className="user-name">{user.given_name || user.name || user.email}</span>
+            <button className="login-btn" onClick={onLogout}>
+              Logout
+            </button>
+          </div>
+        ) : (
+          <button className="login-btn" onClick={() => onNavigate("/login")}>
+            Login
+          </button>
+        )}
       </div>
     </nav>
   );

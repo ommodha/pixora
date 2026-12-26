@@ -3,15 +3,16 @@ export default function Hero({ onStart }) {
     <section className="hero">
       <p className="small-text">YOUR PHOTOS, YOUR GALLERY</p>
       <h2>
-        Tara Photo,
+        Your Memories,
         <br />
-        Tari Potani Gallery
+        Elegantly Curated.
       </h2>
       <p className="sub-text">
-        Cloud Drive connect kar, ane tari VIP gallery ni link badha ne mokal.
+        Connect your cloud drive to create stunning, shareable photo
+        galleries—beautiful on every device.
       </p>
       <button className="gold-btn" onClick={onStart}>
-        Gallery Banavo
+        Create Your Gallery
       </button>
     </section>
   );

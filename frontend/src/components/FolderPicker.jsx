@@ -1,5 +1,5 @@
 export default function FolderPicker({
-  folders = ["All Photos"],
+  folders = [],
   selectedFolder,
   onChange,
 }) {
@@ -13,9 +13,10 @@ export default function FolderPicker({
         value={selectedFolder}
         onChange={(e) => onChange(e.target.value)}
       >
+        <option value="all">All Photos</option>
         {folders.map((folder) => (
-          <option key={folder} value={folder}>
-            {folder}
+          <option key={folder.id} value={folder.id}>
+            {folder.name}
           </option>
         ))}
       </select>

@@ -4,8 +4,34 @@ export function getGoogleLoginUrl() {
   return `${API_BASE}/auth/google`;
 }
 
-export async function fetchPhotos() {
-  const res = await fetch(`${API_BASE}/api/photos`);
+export async function fetchMe() {
+  const res = await fetch(`${API_BASE}/api/me`);
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function logout() {
+  const res = await fetch(`${API_BASE}/auth/logout`, { method: "POST" });
+  return res.ok;
+}
+
+export async function fetchFolders() {
+  const res = await fetch(`${API_BASE}/api/folders`);
+  if (res.status === 401) {
+    return { authRequired: true };
+  }
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function fetchPhotos(folderId = "all") {
+  const query =
+    folderId && folderId !== "all"
+      ? `?folderId=${encodeURIComponent(folderId)}`
+      : "";
+  const res = await fetch(`${API_BASE}/api/photos${query}`);
   if (res.status === 401) {
     return { authRequired: true };
   }
@@ -21,6 +47,24 @@ export async function fetchPhotos() {
 
 export function getPhotoDownloadUrl(photoId) {
   return `${API_BASE}/api/photos/${encodeURIComponent(photoId)}/download`;
+}
+
+export async function fetchAdminUsers() {
+  const res = await fetch(`${API_BASE}/api/admin/users`);
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    return { authRequired: true };
+  }
+  if (res.status === 403) {
+    return { forbidden: true, message: data.message || "Admin access only." };
+  }
+  if (res.status === 503) {
+    return { notConfigured: true, message: data.message };
+  }
+  if (!res.ok) {
+    throw new Error(data.error || `HTTP ${res.status}`);
+  }
+  return data;
 }
 
 export async function fetchGallery(slug) {
